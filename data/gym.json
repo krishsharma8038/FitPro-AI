@@ -1,7 +1,20 @@
-[theme]
-base = "light"
-primaryColor = "#526C00"
-backgroundColor = "#F0F3F8"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#101828"
-font = "sans serif"
+{
+  "name": "FITPRO FITNESS", "tagline": "Your next rep starts here.", "location": "Chandigarh · fictional demo", "currency": "INR",
+  "plans": [{"name":"Monthly", "price":"₹2,499", "detail":"30 days · gym access"}, {"name":"Quarterly", "price":"₹6,499", "detail":"3 months · gym access"}, {"name":"Annual", "price":"₹18,999", "detail":"12 months · gym access"}],
+  "welcome":"Hey! I'm FitPro's membership assistant. Ask me about plans, timings, personal training or a free trial. How can I help you?",
+  "suggestions":["Membership fees?", "Gym timings?", "Book a free trial", "Personal training?"],
+  "knowledge":[
+    {"id":"FP01","title":"Membership plans","keywords":["membership","membership fee","membership fees","price","pricing","fees","fee","cost","charges","plan","plans","monthly","quarterly","annual","kitna","kitne paise","फीस","मेंबरशिप","कितने"],"answer":"Our sample membership plans are Monthly ₹2,499, Quarterly ₹6,499 and Annual ₹18,999. All include standard gym access. Personal training is separate."},
+    {"id":"FP02","title":"Opening hours","keywords":["time","timings","hours","opening hours","closing time","open","close","sunday","kab khulta","kab band","timing","समय","टाइमिंग","कब खुलता"],"answer":"Sample opening hours: Monday–Saturday 5 AM–11 PM; Sunday 7 AM–2 PM."},
+    {"id":"FP03","title":"Free trial","keywords":["trial","free trial","demo","trial class","try gym","visit gym","book trial","book a free trial","ट्रायल","फ्री ट्रायल"],"answer":"A complimentary trial visit can be requested. Use the demo trial enquiry form to preview the process. A real gym team would confirm the slot; this demo does not make bookings."},
+    {"id":"FP04","title":"Personal training","keywords":["personal training","personal trainer","trainer","pt","coaching","ट्रेनर","पर्सनल ट्रेनिंग"],"answer":"One-to-one personal training is available in this sample gym. Training fees are quoted separately after a consultation; no fixed PT price is listed."},
+    {"id":"FP05","title":"Facilities","keywords":["facilities","equipment","machines","cardio","weights","strength","treadmill","locker","shower","सुविधाएं","मशीन"],"answer":"Sample facilities include cardio machines, free weights, strength machines, lockers and changing rooms. Bring your own towel and water bottle."},
+    {"id":"FP06","title":"Group classes","keywords":["class","classes","group classes","yoga","zumba","hiit","क्लास","योगा"],"answer":"Sample group activities include HIIT, yoga and functional fitness sessions. Class schedules and availability must be confirmed by the gym team."},
+    {"id":"FP07","title":"Beginner support","keywords":["beginner","first time","new to gym","newbie","start gym","शुरुआत","पहली बार"],"answer":"Beginners are welcome. The gym team can provide an introductory equipment orientation and discuss a suitable starting routine. Consult a qualified professional for medical or individualized exercise advice."},
+    {"id":"FP08","title":"Offers","keywords":["offer","offers","discount","new year","deal","student discount","ऑफर","डिस्काउंट"],"answer":"No current discount is confirmed in this fictional demo. Ask the gym team about available membership offers before paying."},
+    {"id":"FP09","title":"Location and contact","keywords":["location","address","where","contact","phone","whatsapp","kahan","कहाँ","पता","नंबर"],"answer":"FitPro is a fictional Chandigarh gym created for portfolio demonstration. No real address, phone or WhatsApp number is attached to this demo."},
+    {"id":"FP10","title":"Payment and cancellation","keywords":["refund","cancel","cancellation","freeze","payment","pay","transfer","रिफंड","पेमेंट"],"answer":"Payment methods, membership freezes, cancellations and refunds must be confirmed with the real gym before purchase. This demo does not accept payments."},
+    {"id":"FP11","title":"Women and accessibility","keywords":["women","female","ladies","women only","accessibility","wheelchair","महिला","लेडीज"],"answer":"The sample gym welcomes adults of all genders. Women-only hours and accessibility arrangements are not confirmed; check directly with the gym team."},
+    {"id":"FP12","title":"Age and safety","keywords":["age","minor","teen","injury","medical","health condition","pregnant","age limit","उम्र","चोट"],"answer":"Age eligibility and any health or safety restrictions must be confirmed directly with the gym. For injuries or health conditions, seek guidance from a qualified healthcare professional."}
+  ]
+}
