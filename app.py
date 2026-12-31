@@ -133,7 +133,7 @@ body[data-view=chat] #details-panel,body:not([data-view=chat]) #chat-panel{displ
 </style>
 </head>
 <body data-view="chat">
-<main class="shell" id="shell">
+<main class="shell" id="shell"><div id="clock" role="timer" style="padding:9px 15px;background:#142239;color:#dbfc64;text-align:center;font:600 14px system-ui;border-radius:12px"></div>
 <div class="brandbar"><div class="brand"><div class="mark" aria-hidden="true"></div><div><strong>FITPRO<span> AI</span></strong><small>Membership assistant</small></div></div><div class="status"><i></i><span id="connection">Connecting…</span></div></div>
 <section class="hero"><div><div class="eyebrow">FITNESS MEMBERSHIP ASSISTANT</div><h1>Train smarter.<br><em>Start here.</em></h1><div class="actions"><button type="button" class="action primary" aria-pressed="true" id="go-chat">Chat</button><button type="button" class="action" id="go-plans">Plans</button><button type="button" class="action" id="go-trial">Free trial</button></div></div>
 <div><div class="arena" aria-label="Interactive animated gym mascots">
@@ -226,6 +226,21 @@ function initialize(b){
 window.addEventListener('message',event=>{
  if(event.source!==window.parent||event.data?.type!=='streamlit:render')return;
  const args=event.data.args||{};
+ if(Number.isFinite(args.remaining)){
+   clearInterval(window.demoTick);
+   const deadline=Date.now()+args.remaining;
+   function tick(){
+     const left=Math.ceil((deadline-Date.now())/1000);
+     if(left<=0){
+       clearInterval(window.demoTick);
+       $('shell').textContent='Demo ended. Ask Krish for a new invitation.';
+       return;
+     }
+     if($('clock')) $('clock').textContent='Private demo   •   '+Math.floor(left/60)+'m '+String(left%60).padStart(2,'0')+'s remaining';
+   }
+   window.demoTick=setInterval(tick,500);
+   tick();
+ }
  if(!ready&&args.business)initialize(args.business);
  if(args.business)refresh(args.business);
  if(fbId&&args.response?.id===fbId){
@@ -338,16 +353,128 @@ except Exception:
     st.error('Storage unavailable. Check the database settings and restart the app.')
     st.stop()
 
-s=st.session_state
-if st.query_params.get('page')=='owner':
-    dashboard(store,secret('OWNER_USER'),secret('OWNER_HASH'))
+import secrets
+from datetime import datetime,timezone,timedelta
+from urllib.parse import urlsplit
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def stamp(ts):
+    return datetime.fromtimestamp(ts, IST).strftime('%d %b, %I:%M %p IST')
+
+def fingerprint(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+def demo_admin():
+    with st.expander("Demo links · Create or revoke", expanded=True):
+        st.caption("Each link has one shared timer. Start within 48 hours. Anyone with the link can use the remaining time.")
+        if not store.url:
+            st.caption("Local SQLite storage • links may stop working if the cloud disk resets.")
+        base = secret("DEMO_BASE_URL") or getattr(st.context, "url", "")
+        if not base or "localhost" in base or "127.0.0.1" in base:
+            st.caption("For remote clients, use the public address of this deployment.")
+        with st.form("issue"):
+            url = st.text_input("Public app URL", base.split('?')[0].split('#')[0])
+            label = st.text_input("Client or gym", placeholder="TNT Gyms", max_chars=70).strip()
+            minutes = st.selectbox("Access after Start demo", [15,30,60,120,1440], index=1,
+                                   format_func=lambda m: "24 hours" if m==1440 else f"{m} minutes")
+            issue = st.form_submit_button("Create link", type="primary")
+        if issue:
+            try:
+                parsed=urlsplit(url.strip())
+                valid=parsed.hostname and (parsed.scheme=="https" or
+                    (parsed.scheme=="http" and parsed.hostname in ("localhost","127.0.0.1"))) and not parsed.username
+            except ValueError:
+                valid=False
+            if not label or not valid:
+                st.error("Enter a gym name and the HTTPS address of this app.")
+            else:
+                key=secrets.token_urlsafe(32)
+                link=url.strip().split('?')[0].split('#')[0].rstrip('/')+'/?demo='+key
+                with store.db() as run:
+                    run('INSERT INTO fitpro_passes (id,label,seconds,deadline) VALUES (?,?,?,?)',
+                        (fingerprint(key),label,minutes*60,int(time.time())+172800))
+                st.success("Copy this private link now. Opening it is safe. Pressing Start demo starts the timer.")
+                st.code(link,language=None)
+        with store.db() as run:
+            rows=run('SELECT id,label,seconds,deadline,expires FROM fitpro_passes ORDER BY deadline DESC').fetchall()
+        for pid,name,seconds,due,end in rows:
+            if (end or due)<=time.time():
+                continue
+            st.text(name+" · "+str(seconds//60)+" min")
+            st.caption(("Expires " if end else "Start by ")+stamp(end or due))
+            if st.button("Revoke", key="revoke_"+pid):
+                with store.db() as run:
+                    run('DELETE FROM fitpro_passes WHERE id=?',(pid,))
+                st.rerun()
+
+def lookup(pid, start=False):
+    with store.db() as run:
+        if start:
+            # Atomic first activation. Refreshing or sharing never extends the deadline.
+            now=int(time.time())
+            run('UPDATE fitpro_passes SET expires=?+seconds WHERE id=? AND expires IS NULL AND deadline>?',
+                (now,pid,now))
+        return run('SELECT seconds,deadline,expires FROM fitpro_passes WHERE id=?',(pid,)).fetchone()
+
+def locked(message):
+    st.title("FitPro · Private demo")
+    st.info(message)
+    if st.button("Owner login"):
+        st.query_params.from_dict({"page":"owner"})
+        st.rerun()
     st.stop()
+
+@st.fragment(run_every=10)
+def monitor(pid):
+    try:
+        row=lookup(pid)
+    except Exception:
+        row=None
+    if not row or not row[2] or row[2]<=time.time():
+        st.rerun(scope="app")
+
+s=st.session_state
+with store.db() as run:
+    run('CREATE TABLE IF NOT EXISTS fitpro_passes (id TEXT PRIMARY KEY,label TEXT,seconds INTEGER,deadline BIGINT,expires BIGINT)')
+    now=int(time.time())
+    run('DELETE FROM fitpro_passes WHERE COALESCE(expires,deadline)<=?',(now,))
+if st.query_params.get('page')=='owner':
+    panel=st.empty()
+    dashboard(store,secret('OWNER_USER'),secret('OWNER_HASH'))
+    # The dashboard clears auth on expiry, missing credentials and sign out.
+    if s.get('auth') and time.time()-s.get('seen',0)<1800:
+        with panel.container():
+            demo_admin()
+    st.stop()
+
+s.pop('auth',None)
+token=st.query_params.get("demo","")
+if not token:
+    locked("Please use the invitation link sent by Krish.")
+pid=fingerprint(token)
+row=lookup(pid) if len(token)==43 else None
+if not row or (row[2] or row[1])<=time.time():
+    locked("This link has expired or is unavailable. Ask Krish for a new demo link.")
+if not row[2]:
+    st.title("FitPro · Gym assistant")
+    st.write(f"Your {row[0]//60}-minute demo starts when you press the button below.")
+    st.caption("Start by "+stamp(row[1])+". Reopening the link won't restart the timer.")
+    if st.button("Start demo",type="primary"):
+        lookup(pid,True)
+        st.rerun()
+    st.stop()
+end=row[2]
+monitor(pid)
+if s.get("pass_id")!=pid:
+    s.pop("response",None)
+    s.pass_id=pid
 
 hide_chrome()
 s.pop('auth',None)
 key=secret('GROQ_API_KEY')
 model=secret('GROQ_MODEL',DEFAULT_MODEL)
-request=chat_component(business=business,response=s.get('response'),ai_available=bool(key),key='fitpro_interactive_ui',default=None)
+request=chat_component(remaining=max(0,int((end-time.time())*1000)),business=business,response=s.get('response'),ai_available=bool(key),key='fitpro_interactive_ui_'+pid,default=None)
 if isinstance(request,dict):
     rid=request.get('id')
     if isinstance(rid,str) and 0<len(rid)<=80 and rid!=s.get('response',{}).get('id'):
@@ -376,3 +503,4 @@ if isinstance(request,dict):
             else: response['error']='Invalid question'
         s.response=response
         st.rerun()
+
