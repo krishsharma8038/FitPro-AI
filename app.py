@@ -226,6 +226,9 @@ function initialize(b){
 window.addEventListener('message',event=>{
  if(event.source!==window.parent||event.data?.type!=='streamlit:render')return;
  const args=event.data.args||{};
+ $('owner').style.display=args.owner_view?'':'none';
+ $('owner').textContent='Owner dashboard';
+ if(args.owner_view) $('clock').style.display='none';
  if(Number.isFinite(args.remaining)){
    clearInterval(window.demoTick);
    const deadline=Date.now()+args.remaining;
@@ -420,9 +423,6 @@ def lookup(pid, start=False):
 def locked(message):
     st.title("FitPro · Private demo")
     st.info(message)
-    if st.button("Owner login"):
-        st.query_params.from_dict({"page":"owner"})
-        st.rerun()
     st.stop()
 
 @st.fragment(run_every=10)
@@ -439,48 +439,76 @@ with store.db() as run:
     run('CREATE TABLE IF NOT EXISTS fitpro_passes (id TEXT PRIMARY KEY,label TEXT,seconds INTEGER,deadline BIGINT,expires BIGINT)')
     now=int(time.time())
     run('DELETE FROM fitpro_passes WHERE COALESCE(expires,deadline)<=?',(now,))
-if st.query_params.get('page')=='owner':
-    panel=st.empty()
-    dashboard(store,secret('OWNER_USER'),secret('OWNER_HASH'))
-    # The dashboard clears auth on expiry, missing credentials and sign out.
-    if s.get('auth') and time.time()-s.get('seen',0)<1800:
-        with panel.container():
-            demo_admin()
-    st.stop()
+@st.fragment(run_every=30)
+def owner_timeout():
+    if time.time()-s.get("seen",0)>1800:
+        st.rerun(scope="app")
 
-s.pop('auth',None)
-token=st.query_params.get("demo","")
-if not token:
-    locked("Please use the invitation link sent by Krish.")
-pid=fingerprint(token)
-row=lookup(pid) if len(token)==43 else None
-if not row or (row[2] or row[1])<=time.time():
-    locked("This link has expired or is unavailable. Ask Krish for a new demo link.")
-if not row[2]:
-    st.title("FitPro · Gym assistant")
-    st.write(f"Your {row[0]//60}-minute demo starts when you press the button below.")
-    st.caption("Start by "+stamp(row[1])+". Reopening the link won't restart the timer.")
-    if st.button("Start demo",type="primary"):
-        lookup(pid,True)
-        st.rerun()
-    st.stop()
-end=row[2]
-monitor(pid)
+def show_gym():
+    st.query_params.clear()
+
+def show_dashboard():
+    st.query_params.from_dict({"page":"owner"})
+
+def sign_out():
+    s.clear()
+    st.query_params.clear()
+
+# An invitation is always treated as a visitor request, even on an owner device.
+owner_view = "demo" not in st.query_params
+if owner_view:
+    user, hashed = secret("OWNER_USER"), secret("OWNER_HASH")
+    expected = hashlib.sha256((user+"|"+hashed).encode()).digest()
+    signed_in = bool(user and hashed and s.get("auth")==expected
+                     and time.time()-s.get("seen",0)<=1800)
+    if not signed_in:
+        s.pop("auth",None)
+        dashboard(store,user,hashed)
+        st.stop()
+    s.seen=time.time()
+    owner_timeout()
+    if st.query_params.get("page")=="owner":
+        st.button("Open chatbot",on_click=show_gym,type="primary",use_container_width=True)
+        demo_admin()
+        dashboard(store,user,hashed)
+        st.stop()
+    pid="owner"
+    end=None
+else:
+    s.pop("auth",None)
+    token=st.query_params.get("demo","")
+    pid=fingerprint(token)
+    row=lookup(pid) if len(token)==43 else None
+    if not row or (row[2] or row[1])<=time.time():
+        locked("This link has expired or is unavailable. Ask Krish for a new demo link.")
+    if not row[2]:
+        st.title("FitPro · Gym assistant")
+        st.write(f"Your {row[0]//60}-minute demo starts when you press the button below.")
+        st.caption("Start by "+stamp(row[1])+". Reopening the link won't restart the timer.")
+        if st.button("Start demo",type="primary"):
+            lookup(pid,True)
+            st.rerun()
+        st.stop()
+    end=row[2]
+    monitor(pid)
 if s.get("pass_id")!=pid:
     s.pop("response",None)
     s.pass_id=pid
 
 hide_chrome()
-s.pop('auth',None)
+if owner_view:
+    left,right=st.columns([2,1])
+    left.button("Owner dashboard",on_click=show_dashboard,type="primary",use_container_width=True)
+    right.button("Sign out",on_click=sign_out,use_container_width=True)
 key=secret('GROQ_API_KEY')
 model=secret('GROQ_MODEL',DEFAULT_MODEL)
-request=chat_component(remaining=max(0,int((end-time.time())*1000)),business=business,response=s.get('response'),ai_available=bool(key),key='fitpro_interactive_ui_'+pid,default=None)
+request=chat_component(owner_view=owner_view,remaining=None if owner_view else max(0,int((end-time.time())*1000)),business=business,response=s.get('response'),ai_available=bool(key),key='fitpro_interactive_ui_'+pid,default=None)
 if isinstance(request,dict):
     rid=request.get('id')
     if isinstance(rid,str) and 0<len(rid)<=80 and rid!=s.get('response',{}).get('id'):
         response={'id':rid}
         action=request.get('action','chat')
-        if action=='owner':
+        if action=='owner' and owner_view:
             s.response=response
             st.query_params['page']='owner'
             st.rerun()
@@ -503,4 +531,5 @@ if isinstance(request,dict):
             else: response['error']='Invalid question'
         s.response=response
         st.rerun()
+
 
